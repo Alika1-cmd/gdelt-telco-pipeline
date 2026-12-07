@@ -18,7 +18,8 @@ resource "aws_lambda_function" "ingest" {
   filename         = data.archive_file.code.output_path
   source_code_hash = data.archive_file.code.output_base64sha256
   timeout          = 300
-  memory_size      = 512
+  # Dinaikkan dari 512 karena Runtime.OutOfMemory saat backfill (2026-12-07).
+  memory_size = 1024
 
   environment {
     variables = {
