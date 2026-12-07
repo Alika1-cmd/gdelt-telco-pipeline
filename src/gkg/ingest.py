@@ -28,10 +28,11 @@ class Store(Protocol):
 
 
 def _read_zip_lines(data: bytes) -> Iterable[str]:
+    # Dibaca per baris supaya isi file tidak pernah utuh di memori. Baris masih
+    # berakhiran "\n"; filter_lines yang membuangnya.
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        name = zf.namelist()[0]
-        text = zf.read(name).decode("utf-8", errors="replace")
-    return text.splitlines()
+        with zf.open(zf.namelist()[0]) as raw:
+            yield from io.TextIOWrapper(raw, encoding="utf-8", errors="replace", newline="\n")
 
 
 def _matches_jsonl(matches) -> bytes:

@@ -13,7 +13,7 @@ from gkg.slots import (
     stats_key,
     stats_prefix,
 )
-from gkg.transform import SCHEMA, dedup, transform_day
+from gkg.transform import SCHEMA, dedup, read_rows, transform_day
 
 DAY = date(2026, 12, 6)
 FEEDS = ["eng", "translation"]
@@ -112,6 +112,19 @@ def test_bad_lines_are_counted_and_skipped(tmp_path):
     stats = transform_day(DAY, FEEDS, store)
     assert stats["rows_bad"] == 2
     assert stats["rows_written"] == 1
+
+
+def test_raw_u2028_in_title_is_one_valid_row(tmp_path):
+    # ingest menulis JSONL dengan ensure_ascii=False, jadi U+2028 di judul tersimpan
+    # mentah. splitlines() dulu memotong objek ini menjadi dua potongan rusak.
+    store = LocalStore(tmp_path)
+    title = "Telkomsel\rrilis paket baru"
+    body = json.dumps(row("https://a.com/z", title=title), ensure_ascii=False) + "\n"
+    assert " " in body  # memastikan karakternya mentah, bukan escape \\u2028
+    store.put_bytes(matches_key("eng", slot(11, 30)), body.encode("utf-8"), "x")
+    rows, info = read_rows(DAY, FEEDS, store)
+    assert info["rows_bad"] == 0
+    assert len(rows) == 1 and rows[0]["title"] == title
 
 
 def test_null_title_and_tone_survive(tmp_path):

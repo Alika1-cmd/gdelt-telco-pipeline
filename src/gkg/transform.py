@@ -78,8 +78,10 @@ def read_rows(day: date, feeds: list[str], store: Store) -> tuple[list[dict], di
             if data is None:
                 continue
             files_read[feed] += 1
-            for line in data.decode("utf-8").splitlines():
-                if not line.strip():
+            # Dipotong hanya di "\n". splitlines() juga memotong di \r, U+2028, dan
+            # pemisah Unicode lain yang bisa muncul mentah di judul (ensure_ascii=False).
+            for line in data.decode("utf-8").split("\n"):
+                if not line.strip():  # string kosong, termasuk sisa setelah "\n" terakhir
                     continue
                 try:
                     rows.append(_parse_row(line, feed))

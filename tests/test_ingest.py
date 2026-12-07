@@ -3,8 +3,10 @@ import json
 import zipfile
 from datetime import datetime, timezone
 
+import pytest
+
 from gkg.adapters import LocalStore
-from gkg.ingest import process_slot, run
+from gkg.ingest import _read_zip_lines, process_slot, run
 from gkg.slots import file_url, matches_key, recent_slots, stats_key
 
 SLOT = datetime(2026, 12, 6, 11, 30, tzinfo=timezone.utc)
@@ -63,6 +65,69 @@ def test_file_urls():
 def test_keys_are_partitioned():
     assert matches_key("eng", SLOT) == "raw/gkg_matches/feed=eng/date=2026-12-06/20261206113000.jsonl"
     assert stats_key("translation", SLOT) == "raw/gkg_stats/feed=translation/date=2026-12-06/20261206113000.json"
+
+
+# ---------- _read_zip_lines: streaming vs versi lama ----------
+
+def _old_read_zip_lines(data):
+    """Versi sebelum streaming, disalin apa adanya sebagai pembanding."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        name = zf.namelist()[0]
+        text = zf.read(name).decode("utf-8", errors="replace")
+    return text.splitlines()
+
+
+def _zip_bytes(payload: bytes) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("x.csv", payload)
+    return buf.getvalue()
+
+
+def _new_as_parser_sees(data):
+    # filter_lines membuang akhiran baris dengan rstrip("\r\n") (parser.py),
+    # jadi itu yang dibandingkan dengan hasil splitlines() versi lama.
+    return [line.rstrip("\r\n") for line in _read_zip_lines(data)]
+
+
+READ_CASES = {
+    "biasa": "\n".join([
+        make_line("https://a.com/5g-telkomsel", "5G Telkomsel"),
+        make_line("https://a.com/b", "Berita lain"),
+    ]) + "\n",
+    "emoji": make_line("https://a.com/x", "Promo Indosat \U0001F447\U0001F4F1") + "\n",
+    "u_fffd": make_line("https://a.com/y", "Judul rusak � di sini") + "\n",
+}
+
+
+@pytest.mark.parametrize("payload", READ_CASES.values(), ids=READ_CASES.keys())
+def test_read_zip_lines_same_as_old_version(payload):
+    data = _zip_bytes(payload.encode("utf-8"))
+    assert _new_as_parser_sees(data) == _old_read_zip_lines(data)
+
+
+def test_read_zip_lines_keeps_cr_and_u2028_inside_line():
+    # Sengaja berbeda dari versi lama. splitlines() versi lama memotong baris di \r
+    # dan U+2028, jadi baris ini pecah menjadi 3 potongan: potongan pertama tanpa
+    # </PAGE_TITLE> sehingga tidak cocok, dua lainnya dihitung malformed, dan
+    # artikelnya hilang. Versi baru hanya memotong di "\n", sesuai format GKG.
+    from gkg.parser import filter_lines
+
+    title = "Telkomsel\rrilis paket baru"
+    data = _zip_bytes((make_line("https://a.com/z", title) + "\n").encode("utf-8"))
+    assert len(_new_as_parser_sees(data)) == 1
+    assert len(_old_read_zip_lines(data)) == 3  # perilaku lama, dicatat sebagai pembanding
+
+    matches, stats = filter_lines(_read_zip_lines(data))
+    assert (stats.rows_scanned, stats.rows_malformed, stats.rows_matched) == (1, 0, 1)
+    assert [(m.company, m.matched_in, m.title) for m in matches] == [("telkom", "title", title)]
+
+
+def test_read_zip_lines_invalid_utf8_same_as_old_version():
+    # Byte UTF-8 rusak menjadi U+FFFD lewat errors="replace" di kedua versi.
+    payload = make_line("https://a.com/w", "Judul").encode("utf-8") + b" \xff\xfe akhir\n"
+    data = _zip_bytes(payload)
+    assert _new_as_parser_sees(data) == _old_read_zip_lines(data)
 
 
 # ---------- process_slot ----------
