@@ -19,6 +19,10 @@ COL_URL = 4         # kolom 5
 COL_TONE = 15       # kolom 16, V2Tone, nilai pertama = tone
 COL_EXTRAS = 26     # kolom 27, berisi <PAGE_TITLE>
 
+# Naikkan angka ini setiap kali COMPANY_PATTERNS atau EXCLUDE_PATTERNS berubah.
+# Slot yang statistiknya berversi lain akan diproses ulang oleh ingest.
+FILTER_VERSION = 2
+
 # Pola dicocokkan pada teks yang sudah dinormalisasi:
 # huruf kecil, dan tanda - _ + . / diganti spasi.
 COMPANY_PATTERNS = {

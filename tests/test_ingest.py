@@ -85,6 +85,34 @@ def test_ok_slot_is_skipped_on_rerun(tmp_path):
     assert fetcher.calls == []
 
 
+def test_stats_record_filter_version(tmp_path):
+    from gkg.parser import FILTER_VERSION
+    store = LocalStore(tmp_path)
+    process_slot("eng", SLOT, FakeFetcher(SAMPLE_ZIP), store)
+    assert store.get_json(stats_key("eng", SLOT))["filter_version"] == FILTER_VERSION
+
+
+def test_slot_with_old_filter_version_is_reprocessed(tmp_path):
+    from gkg.parser import FILTER_VERSION
+    store = LocalStore(tmp_path)
+    process_slot("eng", SLOT, FakeFetcher(SAMPLE_ZIP), store)
+    key = stats_key("eng", SLOT)
+    stats = store.get_json(key)
+    stats["filter_version"] = FILTER_VERSION - 1
+    store.put_bytes(key, json.dumps(stats).encode("utf-8"), "application/json")
+    fetcher = FakeFetcher(SAMPLE_ZIP)
+    assert process_slot("eng", SLOT, fetcher, store) == "ok"
+    assert len(fetcher.calls) == 1
+    assert store.get_json(key)["filter_version"] == FILTER_VERSION
+
+
+def test_stats_without_filter_version_are_reprocessed(tmp_path):
+    store = LocalStore(tmp_path)
+    key = stats_key("eng", SLOT)
+    store.put_bytes(key, json.dumps({"status": "ok"}).encode("utf-8"), "application/json")
+    assert process_slot("eng", SLOT, FakeFetcher(SAMPLE_ZIP), store) == "ok"
+
+
 def test_missing_then_retried(tmp_path):
     store = LocalStore(tmp_path)
     assert process_slot("eng", SLOT, FakeFetcher(None), store) == "missing"
@@ -160,3 +188,63 @@ def test_handler_raises_when_a_slot_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(h, "HttpFetcher", lambda: FakeFetcher(OSError("putus")))
     with pytest.raises(RuntimeError):
         h.handler({"slots": ["20261206113000"]}, FakeContext())
+
+
+def _sqs_event(*slot_lists):
+    return {"Records": [{"body": json.dumps({"slots": slots})} for slots in slot_lists]}
+
+
+def _patch_handler(h, monkeypatch, tmp_path, fetcher):
+    monkeypatch.setenv("BUCKET", "dummy")
+    monkeypatch.setenv("FEEDS", "eng")
+    monkeypatch.setattr(h, "S3Store", lambda bucket: LocalStore(tmp_path))
+    monkeypatch.setattr(h, "HttpFetcher", lambda: fetcher)
+
+
+def test_handler_sqs_event_processes_all_records(tmp_path, monkeypatch):
+    import gkg.handler as h
+
+    _patch_handler(h, monkeypatch, tmp_path, FakeFetcher(SAMPLE_ZIP))
+    event = _sqs_event(["20261206113000"], ["20261206114500", "20261206120000"])
+    assert h.handler(event, FakeContext())["ok"] == 3
+
+
+def test_handler_sqs_fails_when_slots_not_attempted(tmp_path, monkeypatch):
+    import pytest
+    import gkg.handler as h
+
+    class LowTime:
+        def get_remaining_time_in_millis(self):
+            return 10_000
+
+    _patch_handler(h, monkeypatch, tmp_path, FakeFetcher(SAMPLE_ZIP))
+    with pytest.raises(RuntimeError, match="belum dicoba"):
+        h.handler(_sqs_event(["20261206113000"]), LowTime())
+
+
+def test_handler_manual_event_does_not_raise_when_not_attempted(tmp_path, monkeypatch):
+    import gkg.handler as h
+
+    class LowTime:
+        def get_remaining_time_in_millis(self):
+            return 10_000
+
+    _patch_handler(h, monkeypatch, tmp_path, FakeFetcher(SAMPLE_ZIP))
+    summary = h.handler({"slots": ["20261206113000"]}, LowTime())
+    assert summary["not_attempted"] == 1
+
+
+def test_handler_sqs_missing_slot_does_not_fail(tmp_path, monkeypatch):
+    import gkg.handler as h
+
+    _patch_handler(h, monkeypatch, tmp_path, FakeFetcher(None))
+    summary = h.handler(_sqs_event(["20261206113000"]), FakeContext())
+    assert summary["missing"] == 1
+
+
+def test_handler_scheduler_event_uses_recent_slots(tmp_path, monkeypatch):
+    import gkg.handler as h
+
+    monkeypatch.setenv("LOOKBACK_SLOTS", "2")
+    _patch_handler(h, monkeypatch, tmp_path, FakeFetcher(SAMPLE_ZIP))
+    assert h.handler({}, FakeContext())["ok"] == 2

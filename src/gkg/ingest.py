@@ -13,7 +13,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Callable, Iterable, Protocol
 
-from gkg.parser import filter_lines
+from gkg.parser import FILTER_VERSION, filter_lines
 from gkg.slots import file_url, matches_key, slot_ts, stats_key
 
 
@@ -48,12 +48,16 @@ def process_slot(feed: str, slot: datetime, fetcher: Fetcher, store: Store,
     """Proses satu file. Kembalikan status: skipped, ok, missing, atau error."""
     skey = stats_key(feed, slot)
     existing = store.get_json(skey)
-    if existing and existing.get("status") == "ok":
+    # Slot dianggap selesai hanya kalau berstatus ok dan disaring dengan versi
+    # filter yang sekarang. Statistik lama tanpa filter_version ikut diproses ulang.
+    if (existing and existing.get("status") == "ok"
+            and existing.get("filter_version") == FILTER_VERSION):
         return "skipped"
 
     stats = {
         "feed": feed,
         "slot": slot_ts(slot),
+        "filter_version": FILTER_VERSION,
         "processed_at": (now or datetime.now(timezone.utc)).isoformat(),
     }
     t0 = time.monotonic()
