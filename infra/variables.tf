@@ -38,3 +38,14 @@ variable "force_destroy_bucket" {
   type        = bool
   default     = true
 }
+
+variable "pandas_layer_arn" {
+  description = "ARN layer AWS SDK for pandas (berisi pyarrow) untuk Python 3.14 x86_64 di ap-southeast-2."
+  type        = string
+  default     = "arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python314:12"
+}
+
+variable "transform_schedule" {
+  type    = string
+  default = "cron(0 4 * * ? *)"
+}
