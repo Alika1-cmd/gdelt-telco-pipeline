@@ -1,7 +1,7 @@
 """Slot 15 menit, nama file GDELT, dan kunci S3."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 SLOT = timedelta(minutes=15)
 BASE_URL = "https://data.gdeltproject.org/gdeltv2"
@@ -40,3 +40,19 @@ def matches_key(feed: str, slot: datetime) -> str:
 
 def stats_key(feed: str, slot: datetime) -> str:
     return f"raw/gkg_stats/{_partition(feed, slot)}/{slot_ts(slot)}.json"
+
+
+def matches_prefix(feed: str, day: date) -> str:
+    return f"raw/gkg_matches/feed={feed}/date={day:%Y-%m-%d}/"
+
+
+def stats_prefix(feed: str, day: date) -> str:
+    return f"raw/gkg_stats/feed={feed}/date={day:%Y-%m-%d}/"
+
+
+def curated_key(day: date) -> str:
+    return f"curated/gkg_matches/date={day:%Y-%m-%d}/part.parquet"
+
+
+def curated_stats_key(day: date) -> str:
+    return f"curated/gkg_transform_stats/date={day:%Y-%m-%d}/stats.json"

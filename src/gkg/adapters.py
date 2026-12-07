@@ -39,6 +39,20 @@ class S3Store:
     def put_bytes(self, key: str, data: bytes, content_type: str) -> None:
         self.s3.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
 
+    def get_bytes(self, key: str) -> bytes | None:
+        try:
+            obj = self.s3.get_object(Bucket=self.bucket, Key=key)
+        except self.s3.exceptions.NoSuchKey:
+            return None
+        return obj["Body"].read()
+
+    def list_keys(self, prefix: str) -> list[str]:
+        keys: list[str] = []
+        paginator = self.s3.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            keys.extend(item["Key"] for item in page.get("Contents", []))
+        return sorted(keys)
+
 
 class LocalStore:
     """Meniru S3 dengan folder lokal, untuk uji coba di laptop."""
@@ -54,3 +68,13 @@ class LocalStore:
         p = self.root / key
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
+
+    def get_bytes(self, key: str) -> bytes | None:
+        p = self.root / key
+        return p.read_bytes() if p.exists() else None
+
+    def list_keys(self, prefix: str) -> list[str]:
+        base = self.root / prefix
+        if not base.is_dir():
+            return []
+        return sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file())
