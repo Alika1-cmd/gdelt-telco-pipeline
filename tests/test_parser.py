@@ -51,10 +51,16 @@ def test_match_companies(url, title, expected):
     ("https://x.com/telkom-kenya-profit", None),
     ("https://x.com/a", "Telkom University buka pendaftaran"),
     ("https://telkom.co.za/news", None),
+    ("https://www.telecompaper.com/news/telkom-foundation-donates-ipads-to-special-needs-school--1590886",
+     "Telkom Foundation donates iPads to special needs school"),
     ("https://x.com/telekomunikasi", "Pasar telekomunikasi tumbuh"),
 ])
 def test_excluded_or_unrelated(url, title):
     assert match_companies(url, title) == {}
+
+
+def test_telkom_foundation_with_telkomsel_still_counts():
+    assert match_companies("https://x.com/a", "Telkom Foundation dan Telkomsel") == {"telkom": "title"}
 
 
 def test_excluded_and_valid_mention_still_counts():

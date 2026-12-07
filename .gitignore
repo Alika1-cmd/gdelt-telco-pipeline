@@ -7,3 +7,4 @@ local_s3/
 crash.log
 infra/build/
 infra/tfplan
+local_cache/

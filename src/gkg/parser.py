@@ -27,11 +27,13 @@ COMPANY_PATTERNS = {
     "xlsmart": re.compile(r"\b(xlsmart|xl axiata|smartfren)\b"),
 }
 
-# Asumsi awal, perlu ditinjau dengan data nyata:
 # "Telkom" juga nama operator di Kenya dan Afrika Selatan, dan nama universitas.
+# "telkom foundation" ditambahkan setelah data 2026-12-04: telecompaper
+# memberitakan yayasan milik Telkom Afrika Selatan dengan nama itu.
 EXCLUDE_PATTERNS = {
     "telkom": re.compile(
-        r"\btelkom (kenya|sa|south africa|university)\b|\btelkom co (za|ke)\b"
+        r"\btelkom (kenya|sa|south africa|university|foundation)\b"
+        r"|\btelkom co (za|ke)\b"
     ),
 }
 
