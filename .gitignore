@@ -8,3 +8,4 @@ crash.log
 infra/build/
 infra/tfplan
 local_cache/
+infra/terraform.tfvars
